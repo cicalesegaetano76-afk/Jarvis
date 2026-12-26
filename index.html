@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Mark II</title>
+<style>
+  :root { --tema:#5cbcff; --oro:#f2a93b; --fondo:#050c18; }
+  body.allarme { --tema:#ff4d4d; --fondo:#1c0507; }
+  * { box-sizing:border-box; }
+  body { margin:0; height:100dvh; overflow:hidden; color:#e6f2ff; font:14px/1.45 system-ui, sans-serif;
+    background:var(--fondo) radial-gradient(circle at 50% 45%, #0c1d38, transparent 70%);
+    display:grid; grid-template-columns:24% 1fr 26%; grid-template-rows:auto 1fr auto; gap:6px 16px; padding:14px 22px; }
+  header { grid-column:1 / 4; text-align:center; }
+  header small { display:block; letter-spacing:.45em; color:var(--tema); font-size:12px; }
+  header b { font-size:clamp(34px,6vw,64px); letter-spacing:.08em; color:#cfe3f7; text-shadow:0 0 18px var(--tema); }
+  .col { display:flex; flex-direction:column; gap:12px; min-height:0; overflow-y:auto; }
+  h2 { margin:0 0 3px; font-size:12px; letter-spacing:.3em; color:var(--oro); border-right:3px solid var(--oro); padding-right:8px; text-align:right; }
+  .sx h2 { text-align:left; border:0; border-left:3px solid var(--oro); padding:0 0 0 8px; }
+  .grande { font-size:38px; font-weight:700; color:#fff; line-height:1.1; }
+  .tenue { opacity:.65; font-size:13px; }
+  .dx { text-align:right; }
+  #ora { font-size:clamp(40px,6vw,64px); font-weight:800; color:#fff; line-height:1; }
+  #stato { font-size:30px; font-weight:700; color:var(--tema); letter-spacing:.04em; }
+  .linea { height:2px; background:linear-gradient(90deg, var(--tema), transparent); }
+  .pila { height:26px; width:100%; border:2px solid var(--tema); border-radius:6px; padding:2px; position:relative; }
+  .pila::after { content:""; position:absolute; right:-7px; top:5px; width:4px; height:12px; background:var(--tema); }
+  #liv { height:100%; width:0; border-radius:3px; }
+  .testo { white-space:pre-wrap; }
+  main { position:relative; min-height:0; display:flex; flex-direction:column; align-items:center; }
+  canvas#sfera { flex:1; min-height:0; width:100%; }
+  #suggerimento { opacity:.7; padding:6px; text-align:center; }
+  #chat { max-height:26vh; overflow-y:auto; }
+  #scheda { position:absolute; left:6%; right:6%; bottom:44px; max-height:55%; overflow:auto;
+    background:#071428f2; border:1px solid var(--tema); border-radius:10px; padding:10px 14px; }
+  #scheda div { white-space:pre-wrap; font-size:17px; margin:8px 0; }
+  footer { grid-column:1 / 4; display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:wrap; }
+  input { width:min(380px,100%); }
+  input, button { font:inherit; padding:11px 16px; border-radius:8px; border:1px solid var(--tema);
+    background:#0a1830; color:inherit; }
+  button { letter-spacing:.2em; color:var(--tema); }
+  button.attivo { background:var(--tema); color:var(--fondo); }
+  [hidden] { display:none; }
+  @media (max-width:800px) {
+    body { display:flex; flex-direction:column; height:auto; overflow:auto; }
+    main { order:1; height:62dvh; flex:none; }
+    header { order:0; } .sx { order:2; } .dx { order:3; text-align:left; } footer { order:4; }
+    .dx h2 { text-align:left; border:0; border-left:3px solid var(--oro); padding:0 0 0 8px; }
+  }
+</style>
+</head>
+<body>
+<header><small>J.A.R.V.I.S.</small><b>MARK II</b></header>
+<div class="col sx">
+  <section><h2>CERVELLO</h2><div class="tenue" id="ricordi">--</div></section>
+  <section><h2>JARVIS</h2><div id="stato">ASSISTENTE</div><div class="tenue" id="sotto">pronto</div><div class="linea"></div></section>
+  <section><h2>BATTERIA TELEFONO</h2><div class="pila"><div id="liv"></div></div>
+    <div class="grande" id="perc">--%</div><div class="tenue" id="agg">in attesa del telefono</div></section>
+  <section><h2>CONVERSAZIONE</h2><div id="chat" class="testo"></div></section>
+</div>
+<main>
+  <canvas id="sfera"></canvas>
+  <div id="suggerimento">Scriva qui sotto, oppure premi PARLA.</div>
+  <section id="scheda" hidden><h2>J.A.R.V.I.S</h2><div id="lista"></div>
+    <button id="copia">COPIA</button> <button id="chiudi">CHIUDI</button></section>
+</main>
+<div class="col dx">
+  <section><div id="ora"></div><div class="tenue" id="data"></div></section>
+  <section><h2>AVVISI</h2><div id="avvisi" class="testo">Nessuno, signore.</div></section>
+  <section><h2>METEO</h2><div class="grande" id="temp">--°</div><div id="cielo"></div><div class="tenue" id="dett"></div></section>
+  <section><h2>POSTA IMPORTANTE</h2><div id="posta" class="testo">--</div></section>
+  <section><h2>SERVIZI</h2><div id="servizi" class="testo"></div></section>
+</div>
+<footer>
+  <input id="testo" placeholder="Scriva a Jarvis...">
+  <button id="parla">PARLA</button>
+  <button id="sempre">ASCOLTO CONTINUO</button>
+  <button id="invia">INVIA</button>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const Riconosci = window.SpeechRecognition || window.webkitSpeechRecognition;
+let conf = null, continuo = false, occupato = false, ascolto = null, audio, sotto = false;
+try { conf = JSON.parse(localStorage.getItem('jarvis')); } catch (e) {}
+
+function scrivi(t, classe) {
+  const p = document.createElement('p');
+  p.className = 'testo'; p.style.marginBottom = '8px'; p.textContent = (classe === 'io' ? 'TU\n' : 'JARVIS\n') + t;
+  $('chat').appendChild(p); p.scrollIntoView({ block: 'nearest' });
+  return p;
+}
+function configura() {
+  const url = prompt('Indirizzo web di Apps Script (finisce con /exec)');
+  const p = prompt('La sua password di Jarvis');
+  if (url && p) {
+    conf = { url: url.trim(), p: p };
+    localStorage.setItem('jarvis', JSON.stringify(conf));
+  }
+}
+async function server(domanda) {
+  const r = await fetch(conf.url, { method: 'POST', body: JSON.stringify({ p: conf.p, domanda: domanda }) });
+  const d = await r.json();
+  if (d.errore) { localStorage.removeItem('jarvis'); conf = null; throw new Error(d.errore); }
+  batteria(d.batteria);
+  cruscotto(d);
+  return d;
+}
+function suono() {
+  if (!audio) return;
+  [0, .35, .7].forEach(t => {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = 'square'; o.frequency.value = 880; g.gain.value = .15;
+    o.connect(g).connect(audio.destination);
+    o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .2);
+  });
+}
+function batteria(b) {
+  if (!b) return;
+  $('liv').style.width = b.livello + '%';
+  $('liv').style.background = 'hsl(' + b.livello * 1.2 + ',90%,50%)';
+  $('perc').textContent = b.livello + '%';
+  $('agg').textContent = (b.carica ? 'in carica, ' : '') + 'aggiornata alle ' +
+    new Date(b.quando).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  $('avvisi').textContent = b.livello < 20 ? 'Batteria del telefono sotto il 20%.' : 'Nessuno, signore.';
+  const bassa = b.livello < 20;
+  document.body.classList.toggle('allarme', bassa);
+  if (bassa && !sotto) { suono(); scrivi('Signore, la batteria del telefono è sotto il 20%.', 'lui'); }
+  sotto = bassa;
+}
+function parla(t) {
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = 'it-IT';
+  stato('PARLO');
+  u.onend = u.onerror = () => { stato('ATTESA'); occupato = false; if (continuo) ascolta(); };
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+async function manda(d) {
+  d = d.trim();
+  if (!d || occupato) return;
+  if (!conf) { configura(); if (!conf) return; }
+  occupato = true; stato('PENSO'); $('scheda').hidden = true; scrivi(d, 'io'); $('testo').value = '';
+  const attesa = scrivi('Un momento, signore…', 'lui');
+  try {
+    const r = await server(d);
+    attesa.textContent = 'JARVIS\n' + r.risposta; scheda(r.risposta); parla(r.risposta);
+  } catch (e) {
+    attesa.textContent = 'Collegamento non riuscito: ' + e.message;
+    occupato = false; stato('ATTESA'); if (continuo) ascolta();
+  }
+}
+function ascolta() {
+  if (!Riconosci) return scrivi('Riconoscimento vocale non disponibile: apra la pagina in Chrome.', 'lui');
+  if (ascolto || occupato) return;
+  ascolto = new Riconosci();
+  ascolto.lang = 'it-IT';
+  ascolto.onresult = e => {
+    const t = e.results[0][0].transcript;
+    if (!continuo) return manda(t);
+    const m = t.match(/(?:jarvis|giarvis|jervis|service)[\s,]*(.*)/i);
+    if (m) manda(m[1] || 'Jarvis?');
+  };
+  ascolto.onerror = e => {
+    if (e.error === 'not-allowed') { continuo = false; $('sempre').className = ''; scrivi('Mi serve il permesso per il microfono.', 'lui'); }
+  };
+  ascolto.onend = () => { ascolto = null; $('parla').className = ''; if (!occupato) stato('ATTESA'); if (continuo && !occupato) setTimeout(ascolta, 500); };
+  ascolto.start();
+  stato('ASCOLTO');
+  $('parla').className = 'attivo';
+}
+document.addEventListener('click', () => {
+  const primo = !audio;
+  if (primo) {
+    document.documentElement.requestFullscreen?.().catch(() => {});
+    navigator.wakeLock?.request('screen').catch(() => {});
+  }
+  audio = audio || new AudioContext(); audio.resume();
+  if (primo && sotto) suono();
+}, true);
+$('parla').onclick = () => { speechSynthesis.cancel(); occupato = false; ascolta(); };
+$('sempre').onclick = () => {
+  continuo = !continuo;
+  $('sempre').className = continuo ? 'attivo' : '';
+  if (continuo) ascolta(); else if (ascolto) ascolto.abort();
+};
+$('invia').onclick = () => manda($('testo').value);
+$('testo').onkeydown = e => { if (e.key === 'Enter') manda($('testo').value); };
+
+let modo = 'riposo';
+function stato(s) {
+  $('stato').textContent = s === 'PARLO' ? 'PARLA' : s === 'ASCOLTO' ? 'IN ASCOLTO' : s === 'PENSO' ? 'PENSA' : 'ASSISTENTE';
+  $('sotto').textContent = s === 'ATTESA' ? 'pronto' : s.toLowerCase();
+  modo = s === 'PARLO' ? 'parla' : s === 'ASCOLTO' ? 'ascolto' : 'riposo';
+}
+function scheda(t) {
+  if (!/^\s*[-•–] /m.test(t)) return;
+  $('lista').textContent = t; $('scheda').hidden = false;
+}
+$('copia').onclick = () => navigator.clipboard.writeText($('lista').textContent);
+$('chiudi').onclick = () => $('scheda').hidden = true;
+
+const CIELO = c => c === 0 ? 'Sereno' : c <= 2 ? 'Poco nuvoloso' : c === 3 ? 'Coperto' : c <= 48 ? 'Nebbia'
+  : c <= 67 ? 'Pioggia' : c <= 77 ? 'Neve' : c <= 82 ? 'Rovesci' : c <= 86 ? 'Neve' : 'Temporale';
+let caricata = false;
+function cruscotto(d) {
+  const m = d.meteo;
+  if (m) {
+    $('temp').textContent = Math.round(m.temp) + '°';
+    $('cielo').textContent = CIELO(m.codice) + ', ' + m.citta;
+    $('dett').textContent = `min ${Math.round(m.min)}° · max ${Math.round(m.max)}° · pioggia ${m.pioggia}% · vento ${Math.round(m.vento)} km/h`;
+  }
+  if (d.posta) $('posta').textContent = d.posta.map(x => '• ' + x).join('\n\n') || 'Nessuna, signore.';
+  $('servizi').textContent = '🟢 Cervello\n' + (d.posta ? '🟢' : '🔴') + ' Posta\n' +
+    (d.sveglia ? '🟢' : '🔴') + ' Sveglia\n🔴 WhatsApp non collegato';
+  if (d.ricordi !== undefined) rete(d.ricordi);
+  if (!caricata && d.chat) {
+    caricata = true;
+    if (!occupato) { $('chat').textContent = ''; d.chat.forEach(r => scrivi(r[2], r[1] === 'Signore' ? 'io' : 'lui')); }
+  }
+}
+function rete(n) { $('ricordi').textContent = n + ' ricordi in memoria'; }
+function orologio() {
+  const d = new Date();
+  $('ora').textContent = d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  $('data').textContent = d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+orologio(); setInterval(orologio, 1000);
+
+// Sfera centrale: blu a riposo, oro in ascolto, arancione quando parla
+const COLORI = {
+  riposo: { luce: '#cfe6ff', linea: '#4f9dff', alone: '#2a6fe0' },
+  ascolto: { luce: '#fff58a', linea: '#e6b04a', alone: '#d9a028' },
+  parla: { luce: '#ffd75a', linea: '#ff9a3c', alone: '#ff7a1a' }
+};
+const punti = Array.from({ length: 90 }, (_, i) => ({ a: i * 2.399, r: 1.05 + (i * 37 % 100) / 100 * .9, v: .4 + (i % 7) / 10 }));
+function disegna(t) {
+  const c = $('sfera'), g = c.getContext('2d');
+  const w = c.width = c.clientWidth, h = c.height = c.clientHeight;
+  const k = COLORI[modo];
+  const forza = modo === 'parla' ? 1 + Math.sin(t / 120) * .07 : modo === 'ascolto' ? 1 + Math.sin(t / 400) * .03 : 1;
+  const r = Math.min(w, h) * .27 * forza;
+  const vel = modo === 'riposo' ? 1 : 1.8;
+  g.setTransform(1, 0, 0, 1, w / 2, h / 2);
+  const alone = g.createRadialGradient(0, 0, 0, 0, 0, r * 1.2);
+  alone.addColorStop(0, k.alone + 'cc'); alone.addColorStop(.5, k.alone + '33'); alone.addColorStop(1, 'transparent');
+  g.fillStyle = alone; g.beginPath(); g.arc(0, 0, r * 1.2, 0, 7); g.fill();
+  g.strokeStyle = k.linea; g.lineWidth = 1; g.globalAlpha = .75;
+  for (let i = 0; i < 9; i++) {
+    g.beginPath(); g.ellipse(0, 0, Math.abs(Math.cos(t * vel / 2800 + i * .35)) * r, r, 0, 0, 7); g.stroke();
+  }
+  for (let i = 1; i < 6; i++) {
+    const y = (i - 3) / 3.2;
+    g.beginPath(); g.ellipse(0, y * r, Math.sqrt(Math.max(0, 1 - y * y)) * r, r * .1, 0, 0, 7); g.stroke();
+  }
+  g.globalAlpha = .55;
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4 + t * vel / 9000, l = r * (1.05 + (i % 6) * .12);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * l, Math.sin(a) * l); g.stroke();
+  }
+  g.globalAlpha = 1; g.fillStyle = k.luce;
+  punti.forEach(p => { const a = p.a + t * vel * p.v / 12000; g.fillRect(Math.cos(a) * r * p.r, Math.sin(a) * r * p.r, 2, 2); });
+  g.lineCap = 'round'; g.strokeStyle = k.linea;
+  [[1.38, 9, .9, 1.1], [1.55, 6, 1.7, 1.4], [1.72, 4, 2.6, 1.2]].forEach(([m, sp, o, lun], j) => {
+    g.lineWidth = sp; g.globalAlpha = .85 - j * .2;
+    const a = t * vel / 3500 * (j % 2 ? -1 : 1) + o;
+    g.beginPath(); g.arc(0, 0, r * m, a, a + lun); g.stroke();
+    g.beginPath(); g.arc(0, 0, r * m, a + 3.3, a + 3.3 + lun * .8); g.stroke();
+  });
+  g.globalAlpha = 1;
+  const nucleo = g.createRadialGradient(0, 0, 0, 0, 0, r * .45);
+  nucleo.addColorStop(0, '#fff'); nucleo.addColorStop(.2, k.luce); nucleo.addColorStop(1, 'transparent');
+  g.fillStyle = nucleo; g.beginPath(); g.arc(0, 0, r * .45, 0, 7); g.fill();
+  requestAnimationFrame(disegna);
+}
+requestAnimationFrame(disegna);
+
+function aggiorna() { if (conf && !occupato) server().catch(() => {}); }
+if (!conf) configura();
+scrivi('Ai suoi ordini, signore. Tocchi un pulsante per attivare anche i suoni.', 'lui');
+aggiorna(); setInterval(aggiorna, 60000);
+</script>
+</body>
+</html>
